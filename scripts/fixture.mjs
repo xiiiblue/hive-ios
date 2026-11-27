@@ -20,6 +20,7 @@ const server = createServer((request, response) => {
 <button type="button" id="download">Download sample</button>
 <button type="button" id="profile">Personal</button>
 <button type="button" id="chat">Chat</button>
+<a href="/missing/m/">Open missing page</a>
 <script>
   const site = ${JSON.stringify(site)};
   const show = () => { document.querySelector('#session').textContent = 'Session ' + (localStorage.getItem('session') || 'none'); };

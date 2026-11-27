@@ -34,9 +34,12 @@ struct ExportPicker: UIViewControllerRepresentable {
 struct Workbench: UIViewRepresentable {
     let entry: Environment
     @Binding var status: String?
-    @Binding var export: ExportedFile?
+    let export: (ExportedFile) -> Void
+    let reportDownloadError: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(status: $status, export: $export) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(status: $status, export: export, reportDownloadError: reportDownloadError)
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -45,6 +48,7 @@ struct Workbench: UIViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
+        view.scrollView.contentInsetAdjustmentBehavior = .never
         view.load(URLRequest(url: entry.address))
         return view
     }
@@ -52,21 +56,23 @@ struct Workbench: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
-        view.stopLoading()
+        coordinator.close()
         view.navigationDelegate = nil
         view.uiDelegate = nil
-        coordinator.close()
+        view.stopLoading()
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         private let status: Binding<String?>
-        private let export: Binding<ExportedFile?>
+        private let export: (ExportedFile) -> Void
+        private let reportDownloadError: (String) -> Void
         private var downloads: [WKDownload: ExportedFile] = [:]
         private var valid = true
 
-        init(status: Binding<String?>, export: Binding<ExportedFile?>) {
+        init(status: Binding<String?>, export: @escaping (ExportedFile) -> Void, reportDownloadError: @escaping (String) -> Void) {
             self.status = status
             self.export = export
+            self.reportDownloadError = reportDownloadError
         }
 
         func close() {
@@ -110,7 +116,8 @@ struct Workbench: UIViewRepresentable {
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { status.wrappedValue = "工作台页面已关闭" }
 
         private func failed(_ error: Error) {
-            if (error as NSError).code != NSURLErrorCancelled { status.wrappedValue = "无法连接工作台" }
+            guard (error as NSError).code != NSURLErrorCancelled, status.wrappedValue == nil else { return }
+            status.wrappedValue = "无法连接工作台"
         }
 
         func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
@@ -135,17 +142,17 @@ struct Workbench: UIViewRepresentable {
                 completionHandler(file.url)
             } catch {
                 completionHandler(nil)
-                status.wrappedValue = "无法暂存下载的文件"
+                reportDownloadError("无法暂存下载的文件")
             }
         }
 
         func downloadDidFinish(_ download: WKDownload) {
-            if let file = downloads.removeValue(forKey: download), valid { export.wrappedValue = file }
+            if let file = downloads.removeValue(forKey: download), valid { export(file) }
         }
 
         func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
             downloads.removeValue(forKey: download)
-            if valid { status.wrappedValue = "文件下载失败" }
+            if valid { reportDownloadError("文件下载失败") }
         }
     }
 }

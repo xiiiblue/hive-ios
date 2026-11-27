@@ -4,6 +4,17 @@ HiveMobile是HiveOS工作台的开源iOS客户端。首次打开时填写团队�
 
 iOS版处于调试阶段，系统要求iOS 17或更新版本。Android安装包和使用说明见[HiveMobile Android仓库](https://github.com/xiiiblue/hive-android)。
 
+## 连接和切换环境
+
+1. 首次打开时点击「添加环境」，填写名称和团队提供的HTTPS地址，再登录HiveOS。地址可以带部署路径，例如 `https://hive.example.com/workspace/`。
+2. 需要换环境时，回到iPhone主屏幕，长按HiveMobile图标，点「切换环境」。面板会标出当前环境，直接点想打开的服务器即可。
+3. 在切换面板底部点「管理服务器」，可添加环境，也可以从卡片的「⋯」入口编辑或移除环境。改名保留登录，换地址会使用新的网页数据区。
+4. 连接失败时，可直接「重试」或「更换服务器」。
+
+## GitHub模拟器测试包
+
+在[Build iOS构建记录](https://github.com/xiiiblue/hive-ios/actions/workflows/build.yml)中打开有构建产物的成功记录，下载`HiveMobile-iOS-Simulator`。解压内层的`HiveMobile-iOS-Simulator.zip`后，可用`xcrun simctl install booted HiveMobile.app`把App安装到已启动的iOS模拟器。
+
 ## 从源码构建
 
 使用装有Xcode和iOS模拟器运行时的Mac。在仓库根目录运行：
@@ -28,7 +39,7 @@ TMPDIR=/tmp xcodebuild -project ios/HiveMobile.xcodeproj -scheme HiveMobile \
   -parallel-testing-enabled NO test
 ```
 
-测试会添加、切换及编辑环境，检查登录状态隔离，并操作系统保存面板。
+测试通过主屏幕长按菜单切换环境，检查添加、编辑、移除、连接失败恢复和登录状态隔离，并操作系统保存面板。
 
 ## 反馈与许可
 

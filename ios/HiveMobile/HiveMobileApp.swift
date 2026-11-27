@@ -1,8 +1,8 @@
 import SwiftUI
-import UIKit
 
 @main
 struct HiveMobileApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var connections = Connections()
 
     var body: some Scene {
@@ -10,151 +10,134 @@ struct HiveMobileApp: App {
     }
 }
 
-private struct Editor: Identifiable {
-    let id = UUID()
-    let old: Environment?
+private enum HomeSheet: Identifiable {
+    case switcher
+    case editor(Environment?)
+    case export(ExportedFile)
+
+    var id: String {
+        switch self {
+        case .switcher: return "switcher"
+        case .editor(let entry): return "editor-" + (entry?.id.uuidString ?? "new")
+        case .export(let file): return file.url.absoluteString
+        }
+    }
 }
 
-struct HomeView: View {
+private struct HomeView: View {
     @ObservedObject var connections: Connections
+    @EnvironmentObject private var shortcuts: EnvironmentShortcutScene
     @State private var managing = false
-    @State private var editor: Editor?
+    @State private var sheet: HomeSheet?
     @State private var removing: Environment?
-    @State private var status: String?
+    @State private var connectionError: String?
+    @State private var downloadError: String?
     @State private var retry = UUID()
-    @State private var export: ExportedFile?
+    @State private var pendingExports: [ExportedFile] = []
+
+    private var showingManagement: Bool { managing || connections.active == nil }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if !managing, let entry = connections.active {
-                    VStack(spacing: 0) {
-                        if let status {
-                            Button {
-                                self.status = nil
-                                retry = UUID()
-                            } label: {
-                                Text(status + "，轻点重试").font(.footnote)
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
-                            .background(.regularMaterial)
-                        }
-                        Workbench(entry: entry, status: $status, export: $export).id(entry.id.uuidString + retry.uuidString)
-                    }
-                    .navigationTitle(entry.name)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        Button("切换环境") {
-                            managing = true
-                            status = nil
-                        }
-                    }
-                } else {
-                    List {
-                        if connections.entries.isEmpty {
-                            Section {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("连接HiveOS").font(.title2.bold())
-                                    Text("添加团队提供的工作台地址。").foregroundStyle(.secondary)
-                                }
-                                .padding(.vertical, 14)
-                            }
-                        }
-                        ForEach(connections.entries) { entry in
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text(entry.name).font(.headline)
-                                Text(entry.address.absoluteString).font(.footnote).foregroundStyle(.secondary)
-                                HStack(spacing: 18) {
-                                    Button("连接") { select(entry) }
-                                    Button("编辑") { editor = Editor(old: entry) }
-                                    Button("移除", role: .destructive) { removing = entry }
-                                }.buttonStyle(.borderless)
-                            }.padding(.vertical, 5)
-                        }
-                        Button("添加环境") { editor = Editor(old: nil) }
-                    }
-                    .navigationTitle("HiveMobile")
-                    .toolbar {
-                        if let active = connections.active {
-                            Button("返回工作台") { select(active) }
-                        }
-                    }
+        ZStack {
+            if let entry = connections.active {
+                Workbench(entry: entry, status: $connectionError) { file in
+                    pendingExports.append(file)
+                    presentPendingSheet()
+                } reportDownloadError: { message in
+                    downloadError = message
                 }
+                .id(entry.id.uuidString + retry.uuidString)
+                .allowsHitTesting(!showingManagement && connectionError == nil)
+                .accessibilityHidden(showingManagement || connectionError != nil)
+            }
+            if showingManagement {
+                EnvironmentManagementView(
+                    entries: connections.entries,
+                    currentID: connections.activeId,
+                    close: connections.active == nil ? nil : { managing = false },
+                    open: select,
+                    add: { sheet = .editor(nil) },
+                    edit: { sheet = .editor($0) },
+                    remove: { removing = $0 }
+                )
+            } else if let connectionError {
+                ConnectionFailureView(message: connectionError, retry: {
+                    self.connectionError = nil
+                    retry = UUID()
+                }, switchEnvironment: {
+                    sheet = .switcher
+                })
             }
         }
-        .tint(Color(red: 0.18, green: 0.34, blue: 0.27))
-        .sheet(item: $editor) { context in
-            ConnectionEditor(old: context.old) { name, address in
-                let entry = try connections.put(context.old, name: name, address: address)
-                editor = nil
-                select(entry)
+        .background(Color(uiColor: .systemBackground))
+        .onChange(of: shortcuts.switchRequested, initial: true) { _, _ in presentPendingSheet() }
+        .sheet(item: $sheet, onDismiss: presentPendingSheet) { panel in
+            switch panel {
+            case .switcher:
+                EnvironmentSwitcher(
+                    entries: connections.entries,
+                    currentID: connections.activeId,
+                    open: { entry in select(entry); sheet = nil },
+                    manage: { managing = true; sheet = nil }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            case .editor(let entry):
+                ConnectionEditor(old: entry, cancel: { sheet = nil }) { name, address in
+                    let previousID = connections.activeId
+                    let saved = try connections.put(entry, name: name, address: address)
+                    if saved.id != previousID {
+                        connectionError = nil
+                    } else if connectionError != nil {
+                        connectionError = nil
+                        retry = UUID()
+                    }
+                    managing = false
+                    sheet = nil
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            case .export(let file):
+                ExportPicker(file: file) { sheet = nil }
             }
         }
-        .sheet(item: $export, onDismiss: { export = nil }) { item in
-            ExportPicker(file: item) { export = nil }
-        }
-        .confirmationDialog(
-            removing.map { "移除\($0.name)？" } ?? "移除环境？",
+        .alert(
+            "移除\(removing?.name ?? "环境")？",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            titleVisibility: .visible,
             presenting: removing
         ) { entry in
-            Button("移除", role: .destructive) { connections.remove(entry); removing = nil }
+            Button("移除", role: .destructive) {
+                if connections.activeId == entry.id { connectionError = nil }
+                connections.remove(entry)
+                removing = nil
+            }
+            Button("取消", role: .cancel) { removing = nil }
         } message: { _ in
             Text("这会移除该环境在这台设备上的登录状态。")
+        }
+        .alert(
+            downloadError ?? "文件下载失败",
+            isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })
+        ) {
+            Button("好", role: .cancel) { downloadError = nil }
         }
     }
 
     private func select(_ entry: Environment) {
-        status = nil
+        if connections.activeId != entry.id { connectionError = nil }
         connections.choose(entry)
         managing = false
         connections.retryRemovals()
     }
-}
 
-private struct ConnectionEditor: View {
-    var old: Environment?
-    var save: (String, String) throws -> Void
-    @SwiftUI.Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var address: String
-    @State private var error: String?
-
-    init(old: Environment?, save: @escaping (String, String) throws -> Void) {
-        self.old = old
-        self.save = save
-        _name = State(initialValue: old?.name ?? "")
-        _address = State(initialValue: old?.address.absoluteString ?? "")
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("环境名称", text: $name)
-                HStack {
-                    TextField("https://hive.example.com/", text: $address)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityLabel("工作台地址")
-                    if !address.isEmpty {
-                        Button { address = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.borderless).accessibilityLabel("清空地址")
-                    }
-                }
-                if let error { Text(error).foregroundStyle(.red) }
-            }
-            .navigationTitle(old == nil ? "添加环境" : "编辑环境")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存并连接") {
-                        do { try save(name, address) }
-                        catch { self.error = error.localizedDescription }
-                    }
-                }
-            }
+    private func presentPendingSheet() {
+        guard sheet == nil else { return }
+        if !pendingExports.isEmpty {
+            sheet = .export(pendingExports.removeFirst())
+        } else if shortcuts.switchRequested {
+            shortcuts.switchRequested = false
+            if showingManagement { managing = true }
+            else { sheet = .switcher }
         }
     }
 }
