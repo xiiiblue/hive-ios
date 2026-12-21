@@ -40,7 +40,7 @@ private struct HomeView: View {
     var body: some View {
         ZStack {
             if let entry = connections.active {
-                Workbench(entry: entry, status: $connectionError) { file in
+                Workbench(entry: entry, status: $connectionError, webViewCreated: connections.webViewCreated) { file in
                     pendingExports.append(file)
                     presentPendingSheet()
                 } reportDownloadError: { message in
@@ -127,7 +127,6 @@ private struct HomeView: View {
         if connections.activeId != entry.id { connectionError = nil }
         connections.choose(entry)
         managing = false
-        connections.retryRemovals()
     }
 
     private func presentPendingSheet() {

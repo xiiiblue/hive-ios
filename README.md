@@ -61,14 +61,4 @@ xcodebuild -exportArchive -archivePath "$OUT/Internal.xcarchive" \
   -exportPath "$OUT/upload" -exportOptionsPlist "$OUT/Upload.plist" -allowProvisioningUpdates
 ```
 
-在Mac上验证内测、正式和调试三种地址规则：
-
-```sh
-set -e
-export TMPDIR=/tmp
-out=$(mktemp -d)
-for mode in INTERNAL_TESTFLIGHT RELEASE DEBUG; do
-  swiftc -D "$mode" ios/HiveMobile/Connections.swift scripts/AddressTests.swift -o "$out/check"
-  "$out/check"
-done
-```
+在Mac上运行`scripts/check-connections.sh`，验证内测、正式和调试三种构建的地址规则，以及更新后启动、旧环境清理和失败重试。

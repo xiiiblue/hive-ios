@@ -66,10 +66,17 @@ final class Connections: ObservableObject {
     @Published private(set) var activeId: UUID?
     private let defaults: UserDefaults
     private var pendingRemovals: Set<UUID> = []
+    private var inFlight: Set<UUID> = []
+    private var webViewReady = false
+    typealias RemoveStore = @MainActor (UUID, @escaping @MainActor @Sendable (Error?) -> Void) -> Void
+    private let removeStore: RemoveStore
 
     var active: Environment? { entries.first { $0.id == activeId } }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, removeStore: @escaping RemoveStore = { id, completion in
+        WKWebsiteDataStore.remove(forIdentifier: id, completionHandler: completion)
+    }) {
+        self.removeStore = removeStore
         self.defaults = defaults
         if let data = defaults.data(forKey: "environments") {
             entries = (try? JSONDecoder().decode([Environment].self, from: data)) ?? []
@@ -77,6 +84,12 @@ final class Connections: ObservableObject {
         }
         activeId = defaults.string(forKey: "activeEnvironment").flatMap(UUID.init(uuidString:))
         pendingRemovals = Set((defaults.stringArray(forKey: "retiredProfiles") ?? []).compactMap(UUID.init(uuidString:)))
+        pendingRemovals.subtract(entries.map(\.id))
+    }
+
+    // 冷启动时WebKit的主循环可能还没就绪，先保留待清理记录。
+    func webViewCreated() {
+        webViewReady = true
         retryRemovals()
     }
 
@@ -109,10 +122,14 @@ final class Connections: ObservableObject {
         persist()
     }
 
-    func retryRemovals() {
-        for id in pendingRemovals {
-            WKWebsiteDataStore.remove(forIdentifier: id) { [weak self] error in
-                guard error == nil, let self else { return }
+    private func retryRemovals() {
+        guard webViewReady else { return }
+        for id in pendingRemovals.subtracting(inFlight) {
+            inFlight.insert(id)
+            removeStore(id) { [weak self] error in
+                guard let self else { return }
+                self.inFlight.remove(id)
+                guard error == nil else { return }
                 self.pendingRemovals.remove(id)
                 self.persistRemovals()
             }

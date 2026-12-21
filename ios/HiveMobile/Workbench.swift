@@ -34,6 +34,7 @@ struct ExportPicker: UIViewControllerRepresentable {
 struct Workbench: UIViewRepresentable {
     let entry: Environment
     @Binding var status: String?
+    let webViewCreated: () -> Void
     let export: (ExportedFile) -> Void
     let reportDownloadError: (String) -> Void
 
@@ -50,6 +51,7 @@ struct Workbench: UIViewRepresentable {
         view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.load(URLRequest(url: entry.address))
+        webViewCreated()
         return view
     }
 
