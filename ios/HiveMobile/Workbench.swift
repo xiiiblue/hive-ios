@@ -32,8 +32,11 @@ struct ExportPicker: UIViewControllerRepresentable {
 }
 
 struct Workbench: UIViewRepresentable {
+    // 与移动工作台首次加载的theme-color一致，之后跟随网页的亮暗主题。
+    static let canvas = UIColor(red: 245/255, green: 245/255, blue: 247/255, alpha: 1)
     let entry: Environment
     @Binding var status: String?
+    @Binding var pageColor: UIColor?
     let webViewCreated: () -> Void
     let export: (ExportedFile) -> Void
     let reportDownloadError: (String) -> Void
@@ -50,6 +53,7 @@ struct Workbench: UIViewRepresentable {
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .never
+        context.coordinator.observeTheme(of: view, color: $pageColor)
         view.load(URLRequest(url: entry.address))
         webViewCreated()
         return view
@@ -77,7 +81,20 @@ struct Workbench: UIViewRepresentable {
             self.reportDownloadError = reportDownloadError
         }
 
+        private var themeObservation: NSKeyValueObservation?
+
+        func observeTheme(of view: WKWebView, color: Binding<UIColor?>) {
+            themeObservation = view.observe(\.themeColor, options: [.initial, .new]) { [weak self] view, _ in
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard self?.valid == true, let view else { return }
+                    color.wrappedValue = view.themeColor
+                }
+            }
+        }
+
         func close() {
+            themeObservation?.invalidate()
+            themeObservation = nil
             valid = false
             for download in downloads.keys { download.cancel { _ in } }
             downloads.removeAll()

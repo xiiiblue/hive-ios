@@ -33,6 +33,7 @@ private struct HomeView: View {
     @State private var connectionError: String?
     @State private var downloadError: String?
     @State private var retry = UUID()
+    @State private var pageColor: UIColor?
     @State private var pendingExports: [ExportedFile] = []
 
     private var showingManagement: Bool { managing || connections.active == nil }
@@ -40,7 +41,8 @@ private struct HomeView: View {
     var body: some View {
         ZStack {
             if let entry = connections.active {
-                Workbench(entry: entry, status: $connectionError, webViewCreated: connections.webViewCreated) { file in
+                Workbench(entry: entry, status: $connectionError, pageColor: $pageColor,
+                          webViewCreated: connections.webViewCreated) { file in
                     pendingExports.append(file)
                     presentPendingSheet()
                 } reportDownloadError: { message in
@@ -69,7 +71,12 @@ private struct HomeView: View {
                 })
             }
         }
-        .background(Color(uiColor: .systemBackground))
+        // 只延伸背景，网页控件仍避开状态栏、手势区和键盘。
+        .background {
+            if !showingManagement && connectionError == nil {
+                Color(uiColor: pageColor ?? Workbench.canvas).ignoresSafeArea(.container)
+            }
+        }
         .onChange(of: shortcuts.switchRequested, initial: true) { _, _ in presentPendingSheet() }
         .sheet(item: $sheet, onDismiss: presentPendingSheet) { panel in
             switch panel {
