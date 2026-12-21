@@ -232,6 +232,10 @@ struct ConnectionEditor: View {
                         }
                     }
                 }
+                #if INTERNAL_TESTFLIGHT
+                Text("内测版支持http://和https://，默认使用HTTPS。HTTP会明文传输登录信息。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                #endif
                 if let error {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }

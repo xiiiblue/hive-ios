@@ -46,3 +46,29 @@ TMPDIR=/tmp xcodebuild -project ios/HiveMobile.xcodeproj -scheme HiveMobile \
 通过[GitHub Issues](https://github.com/xiiiblue/hive-ios/issues)提交iOS问题。请附上iOS版本和复现步骤，并遮盖截图中的服务器地址、账号及聊天内容。
 
 HiveMobile源码采用[MIT许可证](LICENSE)。应用图标沿用HiveOS的蜂巢标志。
+
+## TestFlight内部测试
+
+仅限内部测试的构建允许显式填写HTTP地址，例如`http://192.168.1.20:8080`。不写协议时仍使用HTTPS。HTTP会明文传输登录信息和会话，请只在可信网络中使用。普通Release构建仍只接受HTTPS。
+
+在已登录开发者帐号的Mac上，设置团队编号和未使用的构建号后运行以下命令。脚本只归档，首行输出本次目录。核对后将该目录填入下方的`OUT`变量再上传。上传配置限定为TestFlight内部测试，不能用于外部测试或上架。
+
+```sh
+export TMPDIR=/tmp
+DEVELOPMENT_TEAM="$TEAM_ID" scripts/internal-testflight.sh "$BUILD_NUMBER"
+OUT="本次输出目录"
+xcodebuild -exportArchive -archivePath "$OUT/Internal.xcarchive" \
+  -exportPath "$OUT/upload" -exportOptionsPlist "$OUT/Upload.plist" -allowProvisioningUpdates
+```
+
+在Mac上验证内测、正式和调试三种地址规则：
+
+```sh
+set -e
+export TMPDIR=/tmp
+out=$(mktemp -d)
+for mode in INTERNAL_TESTFLIGHT RELEASE DEBUG; do
+  swiftc -D "$mode" ios/HiveMobile/Connections.swift scripts/AddressTests.swift -o "$out/check"
+  "$out/check"
+done
+```

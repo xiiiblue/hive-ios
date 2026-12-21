@@ -14,7 +14,9 @@ enum Addresses {
               !host.isEmpty, url.user == nil, url.password == nil,
               url.port.map({ (1...65535).contains($0) }) ?? true else { return false }
         if scheme == "https" { return true }
-        #if DEBUG
+        #if INTERNAL_TESTFLIGHT
+        return scheme == "http"
+        #elseif DEBUG
         return scheme == "http" && ["localhost", "127.0.0.1"].contains(host)
         #else
         return false
@@ -46,7 +48,12 @@ enum ConnectionError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidAddress: return "请输入有效的HiveOS工作台HTTPS地址。"
+        case .invalidAddress:
+            #if INTERNAL_TESTFLIGHT
+            return "请输入有效的HTTP或HTTPS工作台地址。"
+            #else
+            return "请输入有效的HiveOS工作台HTTPS地址。"
+            #endif
         case .invalidName: return "请输入1至60个字符的环境名称。"
         case .duplicate: return "已经添加了这个环境。"
         }
