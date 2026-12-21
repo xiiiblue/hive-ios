@@ -48,6 +48,8 @@ private struct HomeView: View {
                 } reportDownloadError: { message in
                     downloadError = message
                 }
+                // 网页从屏幕底边计算Dock位置，键盘和顶部仍由系统避让。
+                .ignoresSafeArea(.container, edges: .bottom)
                 .id(entry.id.uuidString + retry.uuidString)
                 .allowsHitTesting(!showingManagement && connectionError == nil)
                 .accessibilityHidden(showingManagement || connectionError != nil)
@@ -71,7 +73,7 @@ private struct HomeView: View {
                 })
             }
         }
-        // 只延伸背景，网页控件仍避开状态栏、手势区和键盘。
+        // 状态栏背景跟随工作台主题。
         .background {
             if !showingManagement && connectionError == nil {
                 Color(uiColor: pageColor ?? Workbench.canvas).ignoresSafeArea(.container)

@@ -34,6 +34,22 @@ struct ExportPicker: UIViewControllerRepresentable {
 struct Workbench: UIViewRepresentable {
     // 与移动工作台首次加载的theme-color一致，之后跟随网页的亮暗主题。
     static let canvas = UIColor(red: 245/255, green: 245/255, blue: 247/255, alpha: 1)
+    // 工作台用同一段预留高度定位输入框和列表末尾，随Dock一起移动。
+    static let dockLayout = """
+    if (document.documentElement.classList.contains('mobile-app')) {
+        const style = document.createElement('style');
+        style.textContent = `
+            html:root.mobile-app .mobile-workbench {
+                --ios-dock-bottom: 20px;
+                --mobile-dock-clearance: calc(78px + var(--ios-dock-bottom));
+            }
+            html.mobile-app .mobile-workbench .mobile-dock-bar {
+                bottom: var(--ios-dock-bottom);
+            }
+        `;
+        document.head.append(style);
+    }
+    """
     let entry: Environment
     @Binding var status: String?
     @Binding var pageColor: UIColor?
@@ -47,6 +63,9 @@ struct Workbench: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: Self.dockLayout, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient
+        ))
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: entry.id)
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
