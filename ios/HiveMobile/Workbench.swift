@@ -58,14 +58,23 @@ struct Workbench: UIViewRepresentable {
     let reportDownloadError: (String) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(status: $status, export: export, reportDownloadError: reportDownloadError)
+        Coordinator(entry: entry, status: $status, export: export, reportDownloadError: reportDownloadError)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addUserScript(WKUserScript(
+            source: MapNavigation.bridgeScript(mobilePath: entry.address.path),
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true,
+            in: .page
+        ))
+        configuration.userContentController.addUserScript(WKUserScript(
             source: Self.dockLayout, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient
         ))
+        configuration.userContentController.addScriptMessageHandler(
+            context.coordinator, contentWorld: .page, name: MapNavigation.handlerName
+        )
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: entry.id)
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
@@ -82,22 +91,59 @@ struct Workbench: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.close()
+        view.configuration.userContentController.removeScriptMessageHandler(forName: MapNavigation.handlerName, contentWorld: .page)
         view.navigationDelegate = nil
         view.uiDelegate = nil
         view.stopLoading()
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply {
+        private let entry: Environment
         private let status: Binding<String?>
         private let export: (ExportedFile) -> Void
         private let reportDownloadError: (String) -> Void
         private var downloads: [WKDownload: ExportedFile] = [:]
         private var valid = true
 
-        init(status: Binding<String?>, export: @escaping (ExportedFile) -> Void, reportDownloadError: @escaping (String) -> Void) {
+        init(entry: Environment, status: Binding<String?>, export: @escaping (ExportedFile) -> Void, reportDownloadError: @escaping (String) -> Void) {
+            self.entry = entry
             self.status = status
             self.export = export
             self.reportDownloadError = reportDownloadError
+        }
+
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage,
+            replyHandler: @escaping (Any?, String?) -> Void
+        ) {
+            guard valid,
+                  message.name == MapNavigation.handlerName,
+                  MapNavigation.isAuthorized(frame: message.frameInfo, entry: entry),
+                  let body = message.body as? [String: Any],
+                  let action = body["action"] as? String else {
+                replyHandler(nil, "MAP_NAVIGATION_UNAUTHORIZED")
+                return
+            }
+            switch action {
+            case "available":
+                DispatchQueue.main.async {
+                    replyHandler(MapNavigation.availableApps(), nil)
+                }
+            case "open":
+                guard let payload = body["payload"] as? [String: Any],
+                      let url = MapNavigation.navigationURL(from: payload) else {
+                    replyHandler(false, nil)
+                    return
+                }
+                DispatchQueue.main.async {
+                    UIApplication.shared.open(url, options: [:]) { success in
+                        replyHandler(success, nil)
+                    }
+                }
+            default:
+                replyHandler(nil, "MAP_NAVIGATION_INVALID_ACTION")
+            }
         }
 
         private var themeObservation: NSKeyValueObservation?
