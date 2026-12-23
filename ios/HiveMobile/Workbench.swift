@@ -64,7 +64,7 @@ struct Workbench: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addUserScript(WKUserScript(
-            source: MapNavigation.bridgeScript(mobilePath: entry.address.path),
+            source: MapNavigation.bridgeScript(entry: entry),
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true,
             in: .page
@@ -119,6 +119,8 @@ struct Workbench: UIViewRepresentable {
         ) {
             guard valid,
                   message.name == MapNavigation.handlerName,
+                  let view = message.webView, view.window != nil,
+                  let url = view.url, MapNavigation.allows(url, entry: entry),
                   MapNavigation.isAuthorized(frame: message.frameInfo, entry: entry),
                   let body = message.body as? [String: Any],
                   let action = body["action"] as? String else {
@@ -127,23 +129,48 @@ struct Workbench: UIViewRepresentable {
             }
             switch action {
             case "available":
-                DispatchQueue.main.async {
-                    replyHandler(MapNavigation.availableApps(), nil)
-                }
+                replyHandler(MapNavigation.availableApps(), nil)
             case "open":
                 guard let payload = body["payload"] as? [String: Any],
                       let url = MapNavigation.navigationURL(from: payload) else {
                     replyHandler(false, nil)
                     return
                 }
-                DispatchQueue.main.async {
-                    UIApplication.shared.open(url, options: [:]) { success in
-                        replyHandler(success, nil)
-                    }
+                guard view.window?.windowScene?.activationState == .foregroundActive else {
+                    replyHandler(false, nil)
+                    return
+                }
+                UIApplication.shared.open(url, options: [:]) { success in
+                    replyHandler(success, nil)
                 }
             default:
                 replyHandler(nil, "MAP_NAVIGATION_INVALID_ACTION")
             }
+        }
+
+        private weak var confirmation: UIAlertController?
+        private var confirmReply: ((Bool) -> Void)?
+
+        private func finishConfirmation(_ allowed: Bool) {
+            let reply = confirmReply
+            confirmReply = nil
+            confirmation = nil
+            reply?(allowed && valid)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            guard valid, confirmReply == nil, MapNavigation.isAuthorized(frame: frame, entry: entry),
+                  let presenter = webView.window?.rootViewController, presenter.presentedViewController == nil else {
+                completionHandler(false)
+                return
+            }
+            let alert = UIAlertController(title: entry.name, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "取消", style: .cancel) { [weak self] _ in self?.finishConfirmation(false) })
+            alert.addAction(UIAlertAction(title: "确定", style: .default) { [weak self] _ in self?.finishConfirmation(true) })
+            confirmReply = completionHandler
+            confirmation = alert
+            presenter.present(alert, animated: true)
         }
 
         private var themeObservation: NSKeyValueObservation?
@@ -161,6 +188,8 @@ struct Workbench: UIViewRepresentable {
             themeObservation?.invalidate()
             themeObservation = nil
             valid = false
+            confirmation?.dismiss(animated: false)
+            finishConfirmation(false)
             for download in downloads.keys { download.cancel { _ in } }
             downloads.removeAll()
         }
