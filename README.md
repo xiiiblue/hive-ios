@@ -1,12 +1,12 @@
 # HiveMobile · iOS
 
-HiveMobile是HiveOS工作台的开源iOS客户端。首次打开时填写团队提供的HiveOS HTTPS地址，App会打开相应的`/m/`页面。可保存多套环境，并分别保留登录状态。
+HiveMobile是HiveOS工作台的开源iOS客户端。首次打开时填写团队提供的HiveOS工作台地址（支持HTTP与HTTPS），App会打开相应的`/m/`页面。可保存多套环境，并分别保留登录状态。
 
 iOS版处于调试阶段，系统要求iOS 17或更新版本。Android安装包和使用说明见[HiveMobile Android仓库](https://github.com/xiiiblue/hive-android)。
 
 ## 连接和切换环境
 
-1. 首次打开时点击「添加环境」，填写名称和团队提供的HTTPS地址，再登录HiveOS。地址可以带部署路径，例如 `https://hive.example.com/workspace/`。
+1. 首次打开时点击「添加环境」，填写名称和团队提供的HTTP或HTTPS地址，再登录HiveOS。地址可以带部署路径，例如 `https://hive.example.com/workspace/` 或 `http://10.10.51.8/`。
 2. 需要换环境时，回到iPhone主屏幕，长按HiveMobile图标，点「切换环境」。面板会标出当前环境，直接点想打开的服务器即可。
 3. 在切换面板底部点「管理服务器」，可添加环境，也可以从卡片的「⋯」入口编辑或移除环境。改名保留登录，换地址会使用新的网页数据区。
 4. 连接失败时，可直接「重试」或「更换服务器」。
@@ -49,7 +49,7 @@ HiveMobile源码采用[MIT许可证](LICENSE)。应用图标沿用HiveOS的蜂�
 
 ## TestFlight内部测试
 
-仅限内部测试的构建允许显式填写HTTP地址，例如`http://192.168.1.20:8080`。不写协议时仍使用HTTPS。HTTP会明文传输登录信息和会话，请只在可信网络中使用。普通Release构建仍只接受HTTPS。
+正式版、调试版与内部测试构建均允许显式填写HTTP地址，例如`http://192.168.1.20:8080`；不写协议时默认使用HTTPS。
 
 在已登录开发者帐号的Mac上，设置团队编号和未使用的构建号后运行以下命令。脚本只归档，首行输出本次目录。核对后将该目录填入下方的`OUT`变量再上传。上传配置限定为TestFlight内部测试，不能用于外部测试或上架。
 

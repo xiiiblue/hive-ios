@@ -10,7 +10,7 @@ mkdir -p "$d"
 out=$(mktemp -d "$d/internal-$number.XXXXXXXX")
 echo "$out"
 info="$out/Info.plist"
-plutil -insert NSAppTransportSecurity -json '{"NSAllowsArbitraryLoadsInWebContent":true,"NSAllowsLocalNetworking":true}' -o "$info" ios/HiveMobile/Info.plist
+plutil -replace NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads":true,"NSAllowsArbitraryLoadsInWebContent":true,"NSAllowsLocalNetworking":true}' -o "$info" ios/HiveMobile/Info.plist
 plutil -insert 'UISupportedInterfaceOrientations~ipad' -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' "$info"
 plutil -create xml1 "$out/Upload.plist"
 plutil -insert teamID -string "$team" "$out/Upload.plist"

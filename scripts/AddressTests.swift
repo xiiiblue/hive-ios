@@ -13,19 +13,9 @@ struct AddressTests {
             check(value, nil)
         }
         for value in ["http://10.10.51.8", "http://example.org:8888/base", "http://[::1]:8080"] {
-            #if INTERNAL_TESTFLIGHT
             check(value, value + "/m/")
-            #else
-            check(value, nil)
-            #endif
         }
-        #if INTERNAL_TESTFLIGHT
         check("HTTP://10.10.51.8:80/m/", "http://10.10.51.8/m/")
-        #endif
-        #if DEBUG || INTERNAL_TESTFLIGHT
         check("http://localhost:18765", "http://localhost:18765/m/")
-        #else
-        check("http://localhost:18765", nil)
-        #endif
     }
 }

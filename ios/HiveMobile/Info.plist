@@ -14,6 +14,12 @@
     <key>LSRequiresIPhoneOS</key><true/>
     <key>LSApplicationQueriesSchemes</key>
     <array><string>iosamap</string><string>baidumap</string><string>qqmap</string><string>maps</string></array>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key><true/>
+        <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
+        <key>NSAllowsLocalNetworking</key><true/>
+    </dict>
     <key>NSLocalNetworkUsageDescription</key><string>连接你填写的内网HiveOS工作台。</string>
     <key>UILaunchScreen</key><dict/>
     <key>UISupportedInterfaceOrientations</key>
