@@ -34,17 +34,27 @@ struct ExportPicker: UIViewControllerRepresentable {
 struct Workbench: UIViewRepresentable {
     // 与移动工作台首次加载的theme-color一致，之后跟随网页的亮暗主题。
     static let canvas = UIColor(red: 245/255, green: 245/255, blue: 247/255, alpha: 1)
-    // 工作台用同一段预留高度定位输入框和列表末尾，随Dock一起移动。
+
+    static func isDarkColor(_ color: UIColor) -> Bool {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if color.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            return (0.299 * r + 0.587 * g + 0.114 * b) < 0.5
+        }
+        var white: CGFloat = 1
+        if color.getWhite(&white, alpha: &a) {
+            return white < 0.5
+        }
+        return false
+    }
+
+    // 原生WKWebView没有Safari底部网址栏，显式锁定全面屏Dock距底高度，避免被网页端的手机浏览器媒体查询覆盖。
     static let dockLayout = """
     if (document.documentElement.classList.contains('mobile-app')) {
         const style = document.createElement('style');
         style.textContent = `
-            html:root.mobile-app .mobile-workbench {
-                --ios-dock-bottom: 20px;
-                --mobile-dock-clearance: calc(78px + var(--ios-dock-bottom));
-            }
-            html.mobile-app .mobile-workbench .mobile-dock-bar {
-                bottom: var(--ios-dock-bottom);
+            html:root.mobile-app.mobile-app {
+                --mobile-dock-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+                --mobile-dock-clearance: calc(76px + var(--mobile-dock-bottom));
             }
         `;
         document.head.append(style);
@@ -77,6 +87,9 @@ struct Workbench: UIViewRepresentable {
         )
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: entry.id)
         let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = Self.canvas
+        view.scrollView.backgroundColor = Self.canvas
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
@@ -179,7 +192,11 @@ struct Workbench: UIViewRepresentable {
             themeObservation = view.observe(\.themeColor, options: [.initial, .new]) { [weak self] view, _ in
                 DispatchQueue.main.async { [weak self, weak view] in
                     guard self?.valid == true, let view else { return }
-                    color.wrappedValue = view.themeColor
+                    let resolved = view.themeColor
+                    color.wrappedValue = resolved
+                    let backdrop = resolved ?? Workbench.canvas
+                    view.backgroundColor = backdrop
+                    view.scrollView.backgroundColor = backdrop
                 }
             }
         }

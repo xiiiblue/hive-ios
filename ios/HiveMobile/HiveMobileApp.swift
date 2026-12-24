@@ -37,6 +37,10 @@ private struct HomeView: View {
     @State private var pendingExports: [ExportedFile] = []
 
     private var showingManagement: Bool { managing || connections.active == nil }
+    private var workbenchColorScheme: ColorScheme? {
+        guard !showingManagement && connectionError == nil, let color = pageColor else { return nil }
+        return Workbench.isDarkColor(color) ? .dark : .light
+    }
 
     var body: some View {
         ZStack {
@@ -48,8 +52,8 @@ private struct HomeView: View {
                 } reportDownloadError: { message in
                     downloadError = message
                 }
-                // 网页从屏幕底边计算Dock位置，键盘和顶部仍由系统避让。
-                .ignoresSafeArea(.container, edges: .bottom)
+                // 网页上下双向铺满全面屏（顶到灵动岛与底部手势区），键盘仍由系统避让。
+                .ignoresSafeArea(.container, edges: [.top, .bottom])
                 .id(entry.id.uuidString + retry.uuidString)
                 .allowsHitTesting(!showingManagement && connectionError == nil)
                 .accessibilityHidden(showingManagement || connectionError != nil)
@@ -73,12 +77,13 @@ private struct HomeView: View {
                 })
             }
         }
-        // 状态栏背景跟随工作台主题。
+        // 状态栏背景与文字深浅色实时跟随工作台主题。
         .background {
             if !showingManagement && connectionError == nil {
                 Color(uiColor: pageColor ?? Workbench.canvas).ignoresSafeArea(.container)
             }
         }
+        .preferredColorScheme(workbenchColorScheme)
         .onChange(of: shortcuts.switchRequested, initial: true) { _, _ in presentPendingSheet() }
         .sheet(item: $sheet, onDismiss: presentPendingSheet) { panel in
             switch panel {
