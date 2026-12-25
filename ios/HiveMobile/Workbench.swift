@@ -34,6 +34,7 @@ struct ExportPicker: UIViewControllerRepresentable {
 struct Workbench: UIViewRepresentable {
     // 与移动工作台首次加载的theme-color一致，之后跟随网页的亮暗主题。
     static let canvas = UIColor(red: 245/255, green: 245/255, blue: 247/255, alpha: 1)
+    static let hapticHandlerName = "hiveHaptic"
 
     static func isDarkColor(_ color: UIColor) -> Bool {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -85,6 +86,9 @@ struct Workbench: UIViewRepresentable {
         configuration.userContentController.addScriptMessageHandler(
             context.coordinator, contentWorld: .page, name: MapNavigation.handlerName
         )
+        configuration.userContentController.add(
+            context.coordinator, contentWorld: .page, name: Self.hapticHandlerName
+        )
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: entry.id)
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.isOpaque = false
@@ -105,12 +109,13 @@ struct Workbench: UIViewRepresentable {
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.close()
         view.configuration.userContentController.removeScriptMessageHandler(forName: MapNavigation.handlerName, contentWorld: .page)
+        view.configuration.userContentController.removeScriptMessageHandler(forName: Self.hapticHandlerName, contentWorld: .page)
         view.navigationDelegate = nil
         view.uiDelegate = nil
         view.stopLoading()
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
         private let entry: Environment
         private let status: Binding<String?>
         private let export: (ExportedFile) -> Void
@@ -123,6 +128,33 @@ struct Workbench: UIViewRepresentable {
             self.status = status
             self.export = export
             self.reportDownloadError = reportDownloadError
+        }
+
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            guard valid,
+                  message.name == Workbench.hapticHandlerName,
+                  let view = message.webView, view.window != nil,
+                  view.window?.windowScene?.activationState == .foregroundActive,
+                  let url = view.url, MapNavigation.allows(url, entry: entry),
+                  MapNavigation.isAuthorized(frame: message.frameInfo, entry: entry),
+                  let style = message.body as? String else {
+                return
+            }
+            switch style {
+            case "selection":
+                UISelectionFeedbackGenerator().selectionChanged()
+            case "light":
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            case "medium":
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            case "warning":
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            default:
+                break
+            }
         }
 
         func userContentController(
