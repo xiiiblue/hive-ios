@@ -2,11 +2,11 @@
 
 HiveMobile是HiveOS工作台的开源iOS客户端。首次打开时填写团队提供的HiveOS工作台地址（支持HTTP与HTTPS），App会打开相应的`/m/`页面。可保存多套环境，并分别保留登录状态。
 
-iOS版处于调试阶段，系统要求iOS 17或更新版本。Android安装包和使用说明见[HiveMobile Android仓库](https://github.com/xiiiblue/hive-android)。
+iOS版当前处于内部调试阶段，系统要求iOS 17或更新版本，暂通过GitHub Actions模拟器包与本机签名真机安装；后续达到TestFlight或正式发布条件后统一按`vX.Y.Z`版本标签发布。Android安装包和使用说明见[HiveMobile Android仓库](https://github.com/xiiiblue/hive-android)。
 
 ## 连接和切换环境
 
-1. 首次打开时点击「添加环境」，填写名称和团队提供的HTTP或HTTPS地址，再登录HiveOS。地址可以带部署路径，例如 `https://hive.example.com/workspace/` 或 `http://10.10.51.8/`。
+1. 首次打开时点击「添加环境」，填写名称和团队提供的HTTP或HTTPS地址，再登录HiveOS。地址可以带部署路径，例如 `https://hive.example.com/workspace/` 或 `http://192.0.2.10/`。
 2. 需要换环境时，回到iPhone主屏幕，长按HiveMobile图标，点「切换环境」。面板会标出当前环境，直接点想打开的服务器即可。
 3. 在切换面板底部点「管理服务器」，可添加环境，也可以从卡片的「⋯」入口编辑或移除环境。改名保留登录，换地址会使用新的网页数据区。
 4. 连接失败时，可直接「重试」或「更换服务器」。
